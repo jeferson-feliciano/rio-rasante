@@ -73,7 +73,7 @@ const dpr=Math.min(2,window.devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;
 const $=id=>document.getElementById(id),ov=$('ov');
 const keys={},PTS={ship:30,heli:60,plane:100,fuel:80,bridge:500};
 const C={grass:'#3d7a2a',dark:'#2a5a1c',sand:'#dccb8e',water:'#2456a8',rip:'#3a73c8',road:'#4a4a48'};
-let rows=[],gen,ents=[],buls=[],parts=[],cam=0,spTo=-1,st='title',px=240,fuel=100,score=0,lives=3,best=0,cp=0,deadT=0,cool=0,frame=0,nextLife=10000,shake=0,bank=0,ac=null,muted=false,tx=0,ty=0;
+let rows=[],gen,ents=[],buls=[],parts=[],cam=0,spTo=-1,st='title',px=240,fuel=100,score=0,lives=3,best=0,cp=0,deadT=0,cool=0,frame=0,nextLife=10000,shake=0,bank=0,ac=null,muted=false,pdx=0,ty=0;
 try{best=+localStorage.getItem('rioRasanteBest')||0}catch(e){}
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const hash=i=>{const h=Math.sin(i*127.1+311.7)*43758.5453;return h-Math.floor(h)};
@@ -154,8 +154,9 @@ function step(){
   const py=cam+PY,sec=Math.floor(py/ROW/SEC),base=2+Math.min(sec,6)*.12;
   const sp=keys.up||ty<-.35?base*1.8:keys.down||ty>.35?base*.5:base;
   cam+=sp;
-  bank=Math.max(-1,Math.min(1,(keys.left?-1:0)+(keys.right?1:0)+tx));
-  px=Math.max(8,Math.min(W-8,px+bank*3.6));
+  const kb=(keys.left?-1:0)+(keys.right?1:0),mv=Math.max(-16,Math.min(16,pdx));pdx-=mv; // toque: o avião acompanha o dedo
+  bank=kb||(Math.abs(mv)>.4?Math.sign(mv):0);
+  px=Math.max(8,Math.min(W-8,px+kb*3.6+mv));
   if(cool>0)cool--;
   if(keys.fire&&!cool&&buls.length<3){buls.push({x:px,y:cam+PY+14});cool=9;snd(900,.08,'square',.035,-600)}
   spawnRows();
@@ -261,16 +262,19 @@ addEventListener('keydown',e=>{const k=KM[e.code];if(k){e.preventDefault();keys[
   if(e.code==='KeyP'||e.code==='Escape'){st==='play'?pause():resume()}
   if(e.code==='Enter'&&(st==='title'||st==='over')){e.preventDefault();start()}});
 addEventListener('keyup',e=>{const k=KM[e.code];if(k)keys[k]=false});
-addEventListener('blur',()=>{for(const k in keys)keys[k]=false;tx=ty=0;pause()});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;pdx=ty=0;pause()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 /* toque: arraste o dedo na tela para pilotar (lados = manobrar, cima = acelerar, baixo = frear) */
 const stk=$('stk'),knob=stk.firstElementChild,R=50;let sid=null,ox=0,oy=0;
-cv.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||sid!==null)return;e.preventDefault();sid=e.pointerId;ox=e.clientX;oy=e.clientY;
+cv.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||sid!==null)return;e.preventDefault();sid=e.pointerId;ox=lx=e.clientX;oy=e.clientY;pdx=0;
   const r=cv.parentElement.getBoundingClientRect();stk.style.left=(ox-r.left)+'px';stk.style.top=(oy-r.top)+'px';knob.style.transform='';stk.hidden=false;
   try{cv.setPointerCapture(sid)}catch(_){}});
-cv.addEventListener('pointermove',e=>{if(e.pointerId!==sid)return;let dx=e.clientX-ox,dy=e.clientY-oy;const l=Math.hypot(dx,dy);if(l>R){dx*=R/l;dy*=R/l}
-  knob.style.transform=`translate(${dx}px,${dy}px)`;tx=Math.abs(dx)<6?0:dx/R;ty=dy/R});
-const endStick=e=>{if(e.pointerId!==sid)return;sid=null;tx=ty=0;stk.hidden=true};
+let lx=0;
+cv.addEventListener('pointermove',e=>{if(e.pointerId!==sid)return;
+  const r=cv.getBoundingClientRect();pdx+=(e.clientX-lx)*W/r.width;lx=e.clientX; // lateral: 1 para 1 com o dedo
+  let dy=Math.max(-R,Math.min(R,e.clientY-oy));ty=Math.abs(dy)<R*.45?0:dy/R; // vertical: puxar para cima acelera, para baixo freia
+  stk.style.left=(e.clientX-cv.parentElement.getBoundingClientRect().left)+'px';knob.style.transform=`translate(0,${dy}px)`});
+const endStick=e=>{if(e.pointerId!==sid)return;sid=null;ty=0;stk.hidden=true};
 for(const ev of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(ev,endStick);
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 const fb=$('fireBtn');
