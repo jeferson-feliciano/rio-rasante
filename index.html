@@ -37,13 +37,14 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .gauge b{position:absolute;inset:0;display:flex;justify-content:space-between;padding:0 6px;font:600 13px/18px Rubik,sans-serif;color:#0b1408;mix-blend-mode:multiply}
 .gauge.low{animation:blink .5s steps(2) infinite}
 @keyframes blink{50%{border-color:var(--red)}}
-.pad{display:none;grid-template-columns:repeat(2,minmax(0,1fr)) repeat(2,minmax(0,1fr)) minmax(0,1.6fr);gap:8px;padding-top:10px}
-.pad button{min-height:58px;padding:0;font-size:20px;user-select:none;-webkit-user-select:none;touch-action:none}
-.pad .f{background:var(--red);color:#fff;box-shadow:0 4px 0 #8a2414}
-.pad .s{background:#cfc6a6;box-shadow:0 4px 0 #7f785d}
+.fire{display:none;position:absolute;left:14px;bottom:14px;width:84px;height:84px;padding:0;border-radius:50%;background:#e04a2fd9;color:#fff;border:3px solid #fff;box-shadow:0 6px 18px #0007;font-size:15px;touch-action:none;user-select:none;-webkit-user-select:none;z-index:2}
+.fire:active,.fire.on{transform:scale(.94);background:#ff6a3d;box-shadow:0 2px 8px #0007}
+#stk{position:absolute;width:100px;height:100px;margin:-50px 0 0 -50px;border-radius:50%;border:3px solid #ffffff66;background:#ffffff18;pointer-events:none;z-index:2}
+#stk i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:#ffffffb0}
+#stk[hidden]{display:none}
 .help{width:min(100%,640px);color:var(--mute);font-size:14px;text-align:center;margin:0}
 kbd{font:600 13px Rubik,sans-serif;background:#0004;border:1px solid var(--edge);border-radius:5px;padding:1px 6px;color:var(--ink)}
-@media (pointer:coarse),(max-width:700px){.pad{display:grid}.help{display:none}}
+@media (pointer:coarse){.fire{display:block}.help{display:none}}
 @media (prefers-reduced-motion:reduce){.gauge.low{animation:none;border-color:var(--red)}}
 </style></head><body>
 <div class="wrap">
@@ -51,6 +52,8 @@ kbd{font:600 13px Rubik,sans-serif;background:#0004;border:1px solid var(--edge)
 <div class="cab">
   <div class="scr">
     <canvas id="c" aria-label="Tela do jogo"></canvas>
+    <div id="stk" hidden><i></i></div>
+    <button id="fireBtn" class="fire" aria-label="Atirar">Fogo</button>
     <div class="ov" id="ov"></div>
   </div>
   <div class="hud">
@@ -58,11 +61,6 @@ kbd{font:600 13px Rubik,sans-serif;background:#0004;border:1px solid var(--edge)
     <div><span class="lab">Pontos</span><span class="val" id="sc">0</span></div>
     <div><span class="lab">Vidas</span><span class="val" id="lv">3</span></div>
     <div><span class="lab">Ponte</span><span class="val" id="br">1</span></div>
-  </div>
-  <div class="pad" id="pad">
-    <button data-k="left" aria-label="Esquerda">◀</button><button data-k="right" aria-label="Direita">▶</button>
-    <button class="s" data-k="up" aria-label="Acelerar">▲</button><button class="s" data-k="down" aria-label="Frear">▼</button>
-    <button class="f" data-k="fire">Fogo</button>
   </div>
 </div>
 <p class="help"><kbd>←</kbd> <kbd>→</kbd> manobrar · <kbd>↑</kbd> acelerar · <kbd>↓</kbd> frear · <kbd>Espaço</kbd> atirar · <kbd>P</kbd> pausar</p>
@@ -75,7 +73,7 @@ const dpr=Math.min(2,window.devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;
 const $=id=>document.getElementById(id),ov=$('ov');
 const keys={},PTS={ship:30,heli:60,plane:100,fuel:80,bridge:500};
 const C={grass:'#3d7a2a',dark:'#2a5a1c',sand:'#dccb8e',water:'#2456a8',rip:'#3a73c8',road:'#4a4a48'};
-let rows=[],gen,ents=[],buls=[],parts=[],cam=0,spTo=-1,st='title',px=240,fuel=100,score=0,lives=3,best=0,cp=0,deadT=0,cool=0,frame=0,nextLife=10000,shake=0,bank=0,ac=null,muted=false;
+let rows=[],gen,ents=[],buls=[],parts=[],cam=0,spTo=-1,st='title',px=240,fuel=100,score=0,lives=3,best=0,cp=0,deadT=0,cool=0,frame=0,nextLife=10000,shake=0,bank=0,ac=null,muted=false,tx=0,ty=0;
 try{best=+localStorage.getItem('rioRasanteBest')||0}catch(e){}
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const hash=i=>{const h=Math.sin(i*127.1+311.7)*43758.5453;return h-Math.floor(h)};
@@ -154,9 +152,9 @@ function step(){
   if(st==='dead'){updParts();if(--deadT<=0){lives>0?respawn():gameOver()}return}
   if(st!=='play'){updParts();return}
   const py=cam+PY,sec=Math.floor(py/ROW/SEC),base=2+Math.min(sec,6)*.12;
-  const sp=keys.up?base*1.8:keys.down?base*.5:base;
+  const sp=keys.up||ty<-.35?base*1.8:keys.down||ty>.35?base*.5:base;
   cam+=sp;
-  bank=(keys.left?-1:0)+(keys.right?1:0);
+  bank=Math.max(-1,Math.min(1,(keys.left?-1:0)+(keys.right?1:0)+tx));
   px=Math.max(8,Math.min(W-8,px+bank*3.6));
   if(cool>0)cool--;
   if(keys.fire&&!cool&&buls.length<3){buls.push({x:px,y:cam+PY+14});cool=9;snd(900,.08,'square',.035,-600)}
@@ -250,7 +248,7 @@ function hud(){const f=Math.round(fuel);if(hc.f!==f){hc.f=f;$('fu').style.width=
   setT('sc',score.toLocaleString('pt-BR'));setT('lv',String(Math.max(0,lives)));setT('br',String(Math.floor((cam+PY)/ROW/SEC)+1))}
 function showOv(kind,rec){
   if(!kind){ov.hidden=true;return}ov.hidden=false;
-  if(kind==='title')ov.innerHTML=`<h2>Rio Rasante</h2><p>Voe rio acima derrubando barcos, helicópteros, aviões e pontes. Passe por cima dos tanques para reabastecer — ou acerte-os, se tiver coragem.</p><button id="go">Decolar</button><small>Recorde: ${best.toLocaleString('pt-BR')} · vida extra a cada 10.000</small>`;
+  if(kind==='title')ov.innerHTML=`<h2>Rio Rasante</h2><p>Voe rio acima derrubando barcos, helicópteros, aviões e pontes. Passe por cima dos tanques para reabastecer — ou acerte-os, se tiver coragem.</p><button id="go">Decolar</button>${matchMedia('(pointer:coarse)').matches?'<small>Arraste o dedo na tela para pilotar: para os lados manobra, para cima acelera, para baixo freia. Segure Fogo para atirar.</small>':''}<small>Recorde: ${best.toLocaleString('pt-BR')} · vida extra a cada 10.000</small>`;
   else if(kind==='over')ov.innerHTML=`<h2>Fim de voo</h2><span class="big">${score.toLocaleString('pt-BR')}</span><p>${rec?'Novo recorde!':'Recorde: '+best.toLocaleString('pt-BR')}</p><button id="go">Jogar de novo</button>`;
   else ov.innerHTML=`<h2>Pausado</h2><button id="go">Continuar</button>`;
   $('go').onclick=()=>{kind==='pause'?resume():start()};$('go').focus({preventScroll:true});
@@ -263,12 +261,22 @@ addEventListener('keydown',e=>{const k=KM[e.code];if(k){e.preventDefault();keys[
   if(e.code==='KeyP'||e.code==='Escape'){st==='play'?pause():resume()}
   if(e.code==='Enter'&&(st==='title'||st==='over')){e.preventDefault();start()}});
 addEventListener('keyup',e=>{const k=KM[e.code];if(k)keys[k]=false});
-addEventListener('blur',()=>{for(const k in keys)keys[k]=false;pause()});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;tx=ty=0;pause()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
-for(const b of document.querySelectorAll('#pad button')){const k=b.dataset.k;
-  b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;try{b.setPointerCapture(e.pointerId)}catch(_){}});
-  for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>{keys[k]=false});
-  b.addEventListener('contextmenu',e=>e.preventDefault())}
+/* toque: arraste o dedo na tela para pilotar (lados = manobrar, cima = acelerar, baixo = frear) */
+const stk=$('stk'),knob=stk.firstElementChild,R=50;let sid=null,ox=0,oy=0;
+cv.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||sid!==null)return;e.preventDefault();sid=e.pointerId;ox=e.clientX;oy=e.clientY;
+  const r=cv.parentElement.getBoundingClientRect();stk.style.left=(ox-r.left)+'px';stk.style.top=(oy-r.top)+'px';knob.style.transform='';stk.hidden=false;
+  try{cv.setPointerCapture(sid)}catch(_){}});
+cv.addEventListener('pointermove',e=>{if(e.pointerId!==sid)return;let dx=e.clientX-ox,dy=e.clientY-oy;const l=Math.hypot(dx,dy);if(l>R){dx*=R/l;dy*=R/l}
+  knob.style.transform=`translate(${dx}px,${dy}px)`;tx=Math.abs(dx)<6?0:dx/R;ty=dy/R});
+const endStick=e=>{if(e.pointerId!==sid)return;sid=null;tx=ty=0;stk.hidden=true};
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(ev,endStick);
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+const fb=$('fireBtn');
+fb.addEventListener('pointerdown',e=>{e.preventDefault();keys.fire=true;fb.classList.add('on');try{fb.setPointerCapture(e.pointerId)}catch(_){}});
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])fb.addEventListener(ev,()=>{keys.fire=false;fb.classList.remove('on')});
+fb.addEventListener('contextmenu',e=>e.preventDefault());
 $('mute').onclick=()=>{muted=!muted;$('mute').textContent='Som: '+(muted?'desligado':'ligado');$('mute').setAttribute('aria-pressed',muted)};
 
 resetGen();showOv('title');
